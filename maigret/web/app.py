@@ -11,6 +11,7 @@ from flask import (
     abort,
 )
 import hmac
+import ipaddress
 import logging
 import os
 import re
@@ -71,23 +72,98 @@ def validate_proxy(value: Optional[str]) -> Optional[str]:
     return value
 
 
+LOOPBACK_HOSTS = ('127.0.0.1', 'localhost', '::1')
+
+
+def run_web_ui(host: str, port: int) -> None:
+    """Serve the web UI: the one entry point for `maigret --web` and for running this module.
+
+    A non-loopback bind exposes an unauthenticated scanner, so it requires a
+    shared token (MAIGRET_WEB_TOKEN) or an explicit insecure opt-in.
+    """
+    if host not in LOOPBACK_HOSTS and not (
+        os.getenv('MAIGRET_WEB_TOKEN') or os.getenv('MAIGRET_WEB_INSECURE') == '1'
+    ):
+        raise SystemExit(
+            'Refusing to bind the web UI to %s without MAIGRET_WEB_TOKEN (or MAIGRET_WEB_INSECURE=1)'
+            % host
+        )
+    # debug=False also overrides FLASK_DEBUG: the Werkzeug debugger executes code
+    # and answers before the access checks in _web_access_control
+    app.run(host=host, port=port, debug=False)
+
+
+def _host_allowed(host: str) -> bool:
+    # DNS-rebinding guard: a rebound page always sends the attacker's domain name
+    # as Host, so accept only IP literals, localhost and explicitly allowed names
+    try:
+        hostname = urlparse('//' + host).hostname or ''
+    except ValueError:
+        return False
+    allowed = {'localhost'} | {
+        h.strip().lower()
+        for h in os.getenv('MAIGRET_WEB_ALLOWED_HOSTS', '').split(',')
+        if h.strip()
+    }
+    if hostname in allowed:
+        return True
+    try:
+        ipaddress.ip_address(hostname)
+    except ValueError:
+        return False
+    return True
+
+
+def _token_matches(supplied: Optional[str], expected: str) -> bool:
+    if not supplied:
+        return False
+    return hmac.compare_digest(supplied.encode(), expected.encode())
+
+
 @app.before_request
 def _web_access_control():
+    expected = os.getenv('MAIGRET_WEB_TOKEN')
+    # Without a token nothing but the Host header tells a local page from a rebound one
+    if not expected and not _host_allowed(request.host):
+        abort(
+            403,
+            'Host not allowed: use localhost or an IP address, or list this name in MAIGRET_WEB_ALLOWED_HOSTS',
+        )
     # CSRF: reject cross-origin state-changing requests (no auth cookie exists, so Origin is the boundary)
     if request.method == 'POST':
         origin = request.headers.get('Origin')
-        if origin and origin != request.host_url.rstrip('/'):
+        # Either scheme is accepted: a TLS-terminating proxy hands Flask plain
+        # http while the browser's Origin says https
+        if origin and origin not in (
+            f'http://{request.host}',
+            f'https://{request.host}',
+        ):
             abort(403)
-    expected = os.getenv('MAIGRET_WEB_TOKEN')
     if not expected:
-        return None  # loopback-only default; see maigret.py guard
-    if session.get('maigret_authed'):
+        return None  # tokenless mode; see run_web_ui for the bind guard
+    if session.get('maigret_authed') or request.endpoint == 'login':
         return None
-    supplied = request.headers.get('X-Maigret-Token') or request.args.get('token', '')
-    if supplied and hmac.compare_digest(supplied, expected):
+    # The token is never read from the URL: query strings end up in browser
+    # history and access logs. Browsers use the /login form, API clients the header.
+    if _token_matches(request.headers.get('X-Maigret-Token'), expected):
         session['maigret_authed'] = True
         return None
+    if request.method == 'GET':
+        return redirect(url_for('login'))
     abort(401)
+
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    expected = os.getenv('MAIGRET_WEB_TOKEN')
+    if not expected or session.get('maigret_authed'):
+        return redirect(url_for('index'))
+    if request.method == 'POST':
+        if _token_matches(request.form.get('token'), expected):
+            session['maigret_authed'] = True
+            return redirect(url_for('index'))
+        return render_template('login.html', error='Invalid access token'), 401
+    return render_template('login.html')
 
 
 def setup_logger(log_level, name):
@@ -424,11 +500,10 @@ if __name__ == '__main__':
         level=logging.INFO,
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     )
-    debug_mode = os.getenv('FLASK_DEBUG', 'False').lower() in ['true', '1', 't']
 
     # Host configuration: secure by default
     # Use 127.0.0.1 for local development, 0.0.0.0 only if explicitly set
     host = os.getenv('FLASK_HOST', '127.0.0.1')
     port = int(os.getenv('FLASK_PORT', '5000'))
 
-    app.run(host=host, port=port, debug=debug_mode)
+    run_web_ui(host, port)
