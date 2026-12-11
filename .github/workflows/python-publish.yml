@@ -7,6 +7,8 @@ on:
 jobs:
   pypi-publish:
     name: Publish release to PyPI
+    # Publishing/automation job for the upstream repository only; forks skip it
+    if: github.repository == 'soxoj/maigret'
     runs-on: ubuntu-latest
     environment:
       name: pypi

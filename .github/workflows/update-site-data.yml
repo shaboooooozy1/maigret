@@ -14,6 +14,8 @@ permissions:
 
 jobs:
   build:
+    # Publishing/automation job for the upstream repository only; forks skip it
+    if: github.repository == 'soxoj/maigret'
     runs-on: ubuntu-latest
     steps:
     - name: Checkout repository
