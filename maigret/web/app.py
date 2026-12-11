@@ -125,7 +125,10 @@ def _web_access_control():
     expected = os.getenv('MAIGRET_WEB_TOKEN')
     # Without a token nothing but the Host header tells a local page from a rebound one
     if not expected and not _host_allowed(request.host):
-        abort(403)
+        abort(
+            403,
+            'Host not allowed: use localhost or an IP address, or list this name in MAIGRET_WEB_ALLOWED_HOSTS',
+        )
     # CSRF: reject cross-origin state-changing requests (no auth cookie exists, so Origin is the boundary)
     if request.method == 'POST':
         origin = request.headers.get('Origin')

@@ -32,7 +32,9 @@ def test_tokenless_accepts_local_and_ip_hosts(client, host):
     'host', ['rebind.attacker.example:5000', 'localhost.attacker.example']
 )
 def test_tokenless_rejects_foreign_host(client, host):
-    assert client.get(PROBE, headers={'Host': host}).status_code == 403
+    resp = client.get(PROBE, headers={'Host': host})
+    assert resp.status_code == 403
+    assert b'MAIGRET_WEB_ALLOWED_HOSTS' in resp.data
     assert client.post('/search', headers={'Host': host}).status_code == 403
 
 
