@@ -132,7 +132,12 @@ def _web_access_control():
     # CSRF: reject cross-origin state-changing requests (no auth cookie exists, so Origin is the boundary)
     if request.method == 'POST':
         origin = request.headers.get('Origin')
-        if origin and origin != request.host_url.rstrip('/'):
+        # Either scheme is accepted: a TLS-terminating proxy hands Flask plain
+        # http while the browser's Origin says https
+        if origin and origin not in (
+            f'http://{request.host}',
+            f'https://{request.host}',
+        ):
             abort(403)
     if not expected:
         return None  # tokenless mode; see run_web_ui for the bind guard

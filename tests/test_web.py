@@ -55,6 +55,17 @@ def test_cross_origin_post_rejected(client):
     assert resp.status_code == 403
 
 
+def test_login_behind_tls_proxy(client, monkeypatch):
+    # TLS terminated upstream: the browser's Origin says https, Flask sees http
+    monkeypatch.setenv('MAIGRET_WEB_TOKEN', TOKEN)
+    form = {'token': TOKEN}
+    lookalike = {'Origin': 'https://localhost.attacker.example'}
+    assert client.post('/login', data=form, headers=lookalike).status_code == 403
+    resp = client.post('/login', data=form, headers={'Origin': 'https://localhost'})
+    assert resp.status_code == 302
+    assert client.get(PROBE).status_code == 404
+
+
 def test_token_not_accepted_in_url(client, monkeypatch):
     monkeypatch.setenv('MAIGRET_WEB_TOKEN', TOKEN)
     resp = client.get(f'{PROBE}?token={TOKEN}')
