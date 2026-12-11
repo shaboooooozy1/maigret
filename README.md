@@ -152,7 +152,7 @@ docker pull soxoj/maigret
 # CLI usage (the image runs as an unprivileged user, so pass your uid/gid for bind mounts)
 docker run --user "$(id -u):$(id -g)" -v /mydir:/app/reports soxoj/maigret:latest username --html
 
-# Web UI: set a shared token, then open http://localhost:5000/?token=change-me once
+# Web UI: set a shared token, then open http://localhost:5000 and enter it on the sign-in page
 docker run -e MAIGRET_WEB_TOKEN=change-me -p 5000:5000 soxoj/maigret:web
 
 # Web UI without a token: publish on loopback only and opt in explicitly
@@ -219,9 +219,12 @@ maigret --web 5000
 Open http://127.0.0.1:5000, enter a username, and view results.
 
 The web UI binds to `127.0.0.1` by default. To expose it on another interface
-(`FLASK_HOST=0.0.0.0`), set `MAIGRET_WEB_TOKEN=<secret>` and open
-`http://<host>:5000/?token=<secret>` once (or send the `X-Maigret-Token` header);
-`MAIGRET_WEB_INSECURE=1` skips the token check. Reports are written to a private
+(`FLASK_HOST=0.0.0.0`), set `MAIGRET_WEB_TOKEN=<secret>`, open `http://<host>:5000` and
+enter the token on the sign-in page (scripts send the `X-Maigret-Token` header; the token
+is not accepted in the URL). `MAIGRET_WEB_INSECURE=1` skips the token check. Without a
+token the UI only answers requests addressed to `localhost` or an IP address, which blocks
+DNS rebinding; list any other host names in `MAIGRET_WEB_ALLOWED_HOSTS` (comma-separated).
+Reports are written to a private
 temporary directory unless `MAIGRET_REPORTS_DIR` is set. Proxy URLs entered in the
 form must point at `127.0.0.1`/`localhost`; set `MAIGRET_ALLOWED_PROXY_HOSTS` (comma-separated)
 to allow a remote proxy host.

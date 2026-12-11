@@ -713,7 +713,7 @@ async def main():
 
     # Web interface
     if args.web is not None:
-        from maigret.web.app import app
+        from maigret.web.app import app, run_web_ui
 
         app.config["MAIGRET_DB_FILE"] = db_file
 
@@ -722,18 +722,10 @@ async def main():
         )  # args.web is either the specified port or 5000 by default
 
         # Host configuration: secure by default, but allow override via environment.
-        # A non-loopback bind exposes an unauthenticated scanner, so require a
-        # shared token (MAIGRET_WEB_TOKEN) or an explicit insecure opt-in.
+        # run_web_ui refuses a non-loopback bind without MAIGRET_WEB_TOKEN
+        # (or an explicit MAIGRET_WEB_INSECURE=1 opt-in).
         host = os.getenv('FLASK_HOST', '127.0.0.1')
-        if host not in ('127.0.0.1', 'localhost', '::1') and not (
-            os.getenv('MAIGRET_WEB_TOKEN') or os.getenv('MAIGRET_WEB_INSECURE') == '1'
-        ):
-            query_notify.warning(
-                'Refusing to bind the web UI to %s without MAIGRET_WEB_TOKEN (or MAIGRET_WEB_INSECURE=1)'
-                % host
-            )
-            sys.exit(1)
-        app.run(host=host, port=port)
+        run_web_ui(host, port)
         return
 
     if usernames == {}:
