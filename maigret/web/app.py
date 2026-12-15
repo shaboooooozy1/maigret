@@ -153,10 +153,13 @@ def _web_access_control():
         return None
     # The token is never read from the URL: query strings end up in browser
     # history and access logs. Browsers use the /login form, API clients the header.
-    if _token_matches(request.headers.get('X-Maigret-Token'), expected):
+    supplied = request.headers.get('X-Maigret-Token')
+    if _token_matches(supplied, expected):
         session['maigret_authed'] = True
         return None
-    if request.method == 'GET':
+    # Only browsers go to the sign-in form; a script that sent a wrong token gets
+    # 401, not a redirect it would follow to a 200 HTML page
+    if request.method == 'GET' and supplied is None:
         return redirect(url_for('login'))
     abort(401)
 

@@ -104,7 +104,11 @@ def test_token_not_accepted_in_url(client, monkeypatch):
 
 def test_token_header(client, monkeypatch):
     monkeypatch.setenv('MAIGRET_WEB_TOKEN', TOKEN)
-    assert client.get(PROBE, headers={'X-Maigret-Token': 'wrong'}).status_code == 302
+    for wrong in ('wrong', ''):
+        # a script that sent a token must see 401, not follow a redirect to the 200 form
+        headers = {'X-Maigret-Token': wrong}
+        resp = client.get(PROBE, headers=headers, follow_redirects=True)
+        assert resp.status_code == 401
     assert client.get(PROBE, headers={'X-Maigret-Token': TOKEN}).status_code == 404
 
 
