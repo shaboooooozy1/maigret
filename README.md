@@ -224,7 +224,9 @@ enter the token on the sign-in page (scripts send the `X-Maigret-Token` header; 
 is not accepted in the URL). `MAIGRET_WEB_INSECURE=1` skips the token check. Without a
 token the UI only answers requests addressed to `localhost` or an IP address, which blocks
 DNS rebinding; list any other host names in `MAIGRET_WEB_ALLOWED_HOSTS` (comma-separated).
-Reports are written to a private
+Behind a reverse proxy that terminates TLS, set `MAIGRET_WEB_TRUSTED_ORIGINS` to the address
+users open (for example `https://osint.example.com`, comma-separated for several): forms are
+then accepted only from those origins. Reports are written to a private
 temporary directory unless `MAIGRET_REPORTS_DIR` is set. Proxy URLs entered in the
 form must point at `127.0.0.1`/`localhost`; set `MAIGRET_ALLOWED_PROXY_HOSTS` (comma-separated)
 to allow a remote proxy host.

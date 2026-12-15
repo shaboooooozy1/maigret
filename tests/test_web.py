@@ -15,6 +15,7 @@ def client(monkeypatch):
         'MAIGRET_WEB_TOKEN',
         'MAIGRET_WEB_INSECURE',
         'MAIGRET_WEB_ALLOWED_HOSTS',
+        'MAIGRET_WEB_TRUSTED_ORIGINS',
         'FLASK_DEBUG',
     ):
         monkeypatch.delenv(name, raising=False)
@@ -53,6 +54,42 @@ def test_tokenless_allowlisted_host(client, monkeypatch):
 def test_cross_origin_post_rejected(client):
     resp = client.post('/search', headers={'Origin': 'http://attacker.example'})
     assert resp.status_code == 403
+
+
+def _post_status(client, base, origin):
+    return client.post(PROBE, base_url=base, headers={'Origin': origin}).status_code
+
+
+@pytest.mark.parametrize('scheme,other', [('https', 'http'), ('http', 'https')])
+def test_post_origin_must_match_scheme(client, scheme, other):
+    # 405 = past the access checks; the same host under the other scheme is another origin
+    base = f'{scheme}://localhost'
+    assert _post_status(client, base, base) == 405
+    assert _post_status(client, base, f'{other}://localhost') == 403
+
+
+def test_post_origin_idn_host(client, monkeypatch):
+    # browsers send the punycode form of the host in Origin
+    monkeypatch.setenv('MAIGRET_WEB_ALLOWED_HOSTS', 'xn--bcher-kva.example')
+    origin = 'http://xn--bcher-kva.example'
+    assert _post_status(client, origin, origin) == 405
+
+
+def test_login_behind_tls_proxy(client, monkeypatch):
+    # TLS terminated upstream: Flask sees http while the browser's Origin says https
+    monkeypatch.setenv('MAIGRET_WEB_TOKEN', TOKEN)
+    form = {'token': TOKEN}
+    public = {'Origin': 'https://localhost'}
+    assert client.post('/login', data=form, headers=public).status_code == 403
+
+    trusted = ' HTTPS://localhost/ ,https://other.example'
+    monkeypatch.setenv('MAIGRET_WEB_TRUSTED_ORIGINS', trusted)
+    # the plain-http origin is no longer accepted once the public origin is named
+    plain = {'Origin': 'http://localhost'}
+    assert client.post('/login', data=form, headers=plain).status_code == 403
+    resp = client.post('/login', data=form, headers=public)
+    assert resp.status_code == 302
+    assert client.get(PROBE).status_code == 404
 
 
 def test_token_not_accepted_in_url(client, monkeypatch):

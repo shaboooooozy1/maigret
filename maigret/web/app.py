@@ -120,6 +120,19 @@ def _token_matches(supplied: Optional[str], expected: str) -> bool:
     return hmac.compare_digest(supplied.encode(), expected.encode())
 
 
+def _allowed_origins() -> set:
+    # Behind a TLS-terminating proxy Flask sees http while the browser sends an
+    # https Origin, so the operator names the public origin(s) explicitly; they
+    # replace the observed origin instead of widening it to both schemes
+    configured = {
+        o.strip().rstrip('/').lower()
+        for o in os.getenv('MAIGRET_WEB_TRUSTED_ORIGINS', '').split(',')
+        if o.strip()
+    }
+    # request.host keeps the punycode form browsers send (host_url IDNA-decodes it)
+    return configured or {f'{request.scheme}://{request.host}'}
+
+
 @app.before_request
 def _web_access_control():
     expected = os.getenv('MAIGRET_WEB_TOKEN')
@@ -132,7 +145,7 @@ def _web_access_control():
     # CSRF: reject cross-origin state-changing requests (no auth cookie exists, so Origin is the boundary)
     if request.method == 'POST':
         origin = request.headers.get('Origin')
-        if origin and origin != request.host_url.rstrip('/'):
+        if origin and origin not in _allowed_origins():
             abort(403)
     if not expected:
         return None  # tokenless mode; see run_web_ui for the bind guard
