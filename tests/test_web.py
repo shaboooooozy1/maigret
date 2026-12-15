@@ -1,5 +1,7 @@
 """Access-control tests for the web UI (maigret/web/app.py)"""
 
+import io
+
 import pytest
 
 from maigret.web import app as web_app
@@ -125,6 +127,15 @@ def test_login_form(client, monkeypatch):
     assert resp.status_code == 302
     assert resp.headers['Location'].endswith('/')
     assert client.get(PROBE).status_code == 404
+
+
+def test_login_body_capped(client, monkeypatch):
+    # /login is reachable without a session: a large upload is refused before parsing
+    monkeypatch.setenv('MAIGRET_WEB_TOKEN', TOKEN)
+    upload = io.BytesIO(b'A' * web_app.MAX_LOGIN_BODY)
+    resp = client.post('/login', data={'token': TOKEN, 'f': (upload, 'f.bin')})
+    assert resp.status_code == 413
+    assert client.get(PROBE).status_code == 302
 
 
 def test_login_redirects_without_token(client):

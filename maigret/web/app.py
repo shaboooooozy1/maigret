@@ -49,6 +49,9 @@ app.config["REPORTS_FOLDER"] = os.environ.get(
 # Web workload clamps (caller-controlled values)
 MAX_USERNAMES = 20
 MAX_TIMEOUT = 300
+# /login is reachable without a session; this stays far below the size at which
+# Werkzeug spools a multipart part to a temporary file on disk
+MAX_LOGIN_BODY = 16 * 1024
 
 # Outbound proxy allowlist for request-supplied proxy URLs (SSRF guard)
 ALLOWED_PROXY_SCHEMES = {'http', 'https', 'socks4', 'socks5', 'socks5h'}
@@ -170,6 +173,7 @@ def login():
     if not expected or session.get('maigret_authed'):
         return redirect(url_for('index'))
     if request.method == 'POST':
+        request.max_content_length = MAX_LOGIN_BODY  # larger bodies get 413 unparsed
         if _token_matches(request.form.get('token'), expected):
             session['maigret_authed'] = True
             return redirect(url_for('index'))
