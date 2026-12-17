@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   docker:
+    # Publishing/automation job for the upstream repository only; forks skip it
+    if: github.repository == 'soxoj/maigret'
     runs-on: ubuntu-latest
     steps:
       -
